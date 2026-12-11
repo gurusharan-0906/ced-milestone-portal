@@ -232,6 +232,7 @@ pre.sql{white-space:pre-wrap;background:#fff;border:1px solid var(--ln);border-r
 a.wa{display:inline-flex;align-items:center;gap:6px;color:#1a7f4b;background:#e7f6ee;border:1px solid #bfe3cf;border-radius:8px;padding:4px 10px;font-weight:700;font-size:13px;text-decoration:none;min-height:32px;white-space:nowrap}a.wa:hover{background:#d4efe1}
 .oca{justify-content:flex-end}
 #cbn{background:#fbe4e1;color:#a3362b;padding:8px 16px;font-size:13px;text-align:center;font-weight:600}#cbn[hidden]{display:none}
+button.wa{font-family:inherit;cursor:pointer}button.wa:hover{background:#d4efe1}button.wa.mu2{color:#8a4b00;background:#fff3e0;border-color:#f1d6ab}button.wa.mu2:hover{background:#fde6c4}button.wa.nl{color:#6e5a06;background:#fdf7e6;border-color:#f1e2b5}.wpk{display:grid;gap:8px}.wpk button{text-align:left;display:grid;gap:3px;padding:10px 12px;border:1px solid #bfe3cf;background:#f4fbf7;border-radius:10px;font:inherit;cursor:pointer}.wpk button:hover{background:#e0f3e8}.wpk b{color:#1a7f4b}.wpk span{font-size:13px;color:#555;line-height:1.35}
 a.wa.call{color:#1f5fa8;background:#e6f0fb;border-color:#bcd4ef}a.wa.call:hover{background:#d3e5f8}
 </style></head><body>
 <header class="top"><div class="tb"><div class="lgs"><img id="lced" alt="CED AU"></div><div class="tt1"><b><span class="lf">Centre for Entrepreneurship Development</span><span class="ls">CED, Anna University</span></b><span>Anna University, Chennai · Startup Milestone Portal</span></div><span id="cs" class="cs"></span><div id="who"></div></div></header>
@@ -300,7 +301,13 @@ const msFor=s=>{const f=nk(s.f),c=nk(s.co);return MS.find(r=>near(nk(r.f),f))||M
 const D=id=>S.det[id]||{},stageText=s=>{const d=D(s.id);return d.stg==='Other'?(d.sto||'Other'):(d.stg||'')};
 const ftot=s=>s.fu.reduce((a,f)=>a+(+f.a||0),0);
 const waNum=s=>{const d=String(D(s.id).ph||'').replace(/\D/g,'');return d.length==10?'91'+d:d};
-const waLink=(s,full)=>{const n=waNum(s);return n?`<a class="wa" href="https://wa.me/${n}" target="_blank" rel="noopener" title="WhatsApp ${esc(D(s.id).ph)}">${ic('wa',16)}<span>${esc(String(D(s.id).ph).replace(/\D/g,'').slice(-10))}</span></a>`:''};
+const waLink=(s,full)=>{const n=waNum(s);return n?`<button type="button" class="wa" data-a="wapick" data-id="${s.id}" title="WhatsApp ${esc(D(s.id).ph)} – choose a message">${ic('wa',16)}<span>${esc(String(D(s.id).ph).replace(/\D/g,'').slice(-10))}</span></button>`:''};
+// ready-made WhatsApp messages for the coordinator: [title, text builder]
+const WAM=[['Milestone reminder',(s,m,me)=>`Hello ${s.f}, this is ${me} from CED, Anna University. Please share the ${m} milestone update for ${s.co}: work completed this month, current product stage, issues faced and the next step. Thank you.`],
+ ['Follow-up on last update',(s,m,me)=>`Hello ${s.f}, this is ${me} from CED, Anna University. Following up on the progress of ${s.co}. Could you please share how things have moved since our last update, and whether you need any support from CED?`],
+ ['Meeting request',(s,m,me)=>`Hello ${s.f}, this is ${me} from CED, Anna University. We would like to schedule a short review meeting for ${s.co}. Please let us know a convenient date and time this week (in person or online).`],
+ ['Document request',(s,m,me)=>`Hello ${s.f}, this is ${me} from CED, Anna University. For ${s.co}, please share the pending documents (incorporation certificate, DPIIT recognition, fund utilisation details and the latest progress report) at the earliest. Thank you.`],
+ ['Thanks / appreciation',(s,m,me)=>`Hello ${s.f}, thank you for the update and your continued progress with ${s.co}. We appreciate your effort. Keep going, and do reach out to CED whenever you need support. – ${me}, CED, Anna University`]];
 const callLink=s=>{const n=waNum(s);return n?`<a class="wa call" href="tel:+${n}" title="Call ${esc(D(s.id).ph)}">${ic('phone',16)}<span>Call</span></a>`:''};
 const yes=v=>/^\s*y/i.test(String(v||'')),no=v=>/^\s*no\b/i.test(String(v||''));
 
@@ -415,7 +422,7 @@ function ovCard(s,m){const k=ist(s.id,m),d=D(s.id),l=lastUp(s.id),oth=isAd()?tna
  <div class="ock"><span><small>Funding</small><b>${inr(ftot(s))}</b></span><span><small>Incorporated</small><b>${yes(d.inc)?'Yes':no(d.inc)?'No':'–'}</b></span><span><small>Follow-ups</small><b>${IV(s.id).length}</b></span></div>
  <p class="ocl mu sm">${l?`<b>${fd(l.d)}:</b> ${esc(l.t.slice(0,120))}${l.t.length>120?'…':''}`:'No update recorded yet.'}</p>
  ${oth.length?`<div><i class="bd o">${isAd()?'Tracked by':'With'} ${esc(oth.join(', '))}</i></div>`:isAd()?'<div><i class="bd r">Not allotted</i></div>':''}
- <div class="oca">${waLink(s)}${callLink(s)}<span class="ocv">View details ${ic('cr',16)}</span></div></div>`}
+ <div class="oca">${waLink(s)}${callLink(s)}<button type="button" class="wa mu2" data-a="hmu" data-id="${s.id}" title="Update ${esc(mn(m))} milestone without leaving this page">${ic('edit',16)}<span>${k=='pen'?'Update milestone':'Update again'}</span></button><span class="ocv">View details ${ic('cr',16)}</span></div></div>`}
 const hay=s=>[s.co,s.f,s.no,s.ar,s.mk,s.fu.map(f=>f.s+' '+f.a).join(' '),tnames(s).join(' '),Object.entries(D(s.id)).filter(([k])=>k!='ts'&&k!='stg').map(([k,v])=>v).join(' '),stageText(s),{pen:'pending',nil:'nil progress',upd:'updated'}[ist(s.id,mm())],IV(s.id).map(y=>y.t).join(' ')].join(' ').toLowerCase()+' '+(String(D(s.id).ph||'').replace(/\D/g,''));
 function filt(list,m){const q=ST.q.toLowerCase();return list.filter(s=>(ST.f=='all'||ist(s.id,m)==ST.f)&&(!q||hay(s).includes(q)))}
 function overview(list,m,title,sub){const c=stats(list,m),done=c.nil+c.upd,fl=filt(list,m);
@@ -491,6 +498,14 @@ open({id}){go({sid:id})},
 back(){if(NV.length)history.back();else{ST.sid='';R()}},
 vw({id}){go({iw:id,tab:'ov',sid:''})},
 mnu(){const m=document.createElement('div');m.className='mo msheet';m.innerHTML=`<div class="md"><div class="mh"><h3>Menu</h3><button class="ib" data-x="1" aria-label="Close">${ic('x')}</button></div><nav class="side sheetnav">${navHTML()}</nav></div>`;document.body.append(m);m.querySelector('[data-x]').onclick=()=>m.remove();m.onclick=e=>{if(e.target==m)m.remove()}},
+wapick({id}){const s=SU(id),n=waNum(s);if(!s||!n)return;const me=U(ME)?.name||'CED',m=mn(mm()).split(' ')[0],o=document.createElement('div');o.className='mo';
+ const msgs=WAM.map(([ti,f])=>[ti,f(s,m,me)]);
+ o.innerHTML=`<div class="md"><div class="mh"><h3>WhatsApp – ${esc(s.f)}</h3><button type="button" class="ib" data-x="1" aria-label="Close">${ic('x')}</button></div><p class="mu sm" style="margin:0">Choose a message. WhatsApp opens with it ready to send to ${esc(String(D(id).ph))}.</p><div class="wpk">${msgs.map(([ti,x],i)=>`<button type="button" data-i="${i}"><b>${esc(ti)}</b><span>${esc(x)}</span></button>`).join('')}</div></div>`;
+ document.body.append(o);o.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>o.remove());o.onclick=e=>{if(e.target==o)o.remove()};
+ o.querySelectorAll('.wpk button').forEach(b=>b.onclick=()=>{window.open('https://wa.me/'+n+'?text='+encodeURIComponent(msgs[+b.dataset.i][1]),'_blank','noopener');o.remove()})},
+hmu({id}){const s=SU(id),m=mm(),n=IV(id,m).length+1,d0=D(id);modal(`${esc(s.co)} – ${mn(m)} milestone`,[{k:'stg',l:'Current stage',t:'select',o:[['','Not set']].concat(STG.map(x=>[x,x]),[['Other','Other (type it below)']]),v:d0.stg||''},{k:'sto',l:'If Other – type the stage',v:d0.sto||''},{k:'t',l:'Milestone / progress this month (work done, issues, next step)',t:'area',a:'required',ph:'Example: Prototype completed and tested with 5 customers. Next step: patent filing.'}],d=>{const t=d.t.trim();if(!t)return bad('Please enter the update');
+ if(d.stg=='Other'&&!String(d.sto||'').trim())return bad('Please type the stage');
+ S.iv.push({id:uid(),sid:id,m,d:today(),u:ME,nil:0,t,ts:Date.now()});const dt=S.det[id]=S.det[id]||{};if(d.stg){dt.stg=d.stg;if(d.stg=='Other')dt.sto=d.sto.trim();else delete dt.sto}dt.ts=Date.now();sv();toast(`${mn(m)} milestone saved as ${ord(n)} follow-up`);R()})},
 ivnil({id}){const m=mm(),x=IV(id,m),l=x[x.length-1];if(l&&l.nil&&!l.t&&l.d==today())return toast('Nil progress is already recorded today',1);S.iv.push({id:uid(),sid:id,m,d:today(),u:ME,nil:1,t:'',ts:Date.now()});sv();toast(`Nil progress saved as ${ord(x.length+1)} follow-up`);R()},
 ivup({id}){const s=SU(id),m=mm(),n=IV(id,m).length+1,d0=D(id);modal(`${esc(s.co)} – ${ord(n)} follow-up, ${mn(m)}`,[{k:'t',l:'Progress reported by the startup (milestone, work done, issues, next step)',t:'area',a:'required',ph:'Example: Prototype completed and tested with 5 customers. Next step: patent filing.'},{k:'ps',l:'Current status of product (optional – shown on the detailed view)',v:d0.ps||''}],d=>{const t=d.t.trim();if(!t)return bad('Please enter the update');S.iv.push({id:uid(),sid:id,m,d:today(),u:ME,nil:0,t,ts:Date.now()});
  const dt=S.det[id]=S.det[id]||{};if(d.ps.trim()!==(d0.ps||''))dt.ps=d.ps.trim();dt.ts=Date.now();sv();toast(`Update saved as ${ord(n)} follow-up`);R()})},
@@ -571,4 +586,3 @@ $('#lced').src=IMG.logo;const hh=()=>document.documentElement.style.setProperty(
 boot();
 
 </script></body></html>
-s
