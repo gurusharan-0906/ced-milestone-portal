@@ -348,14 +348,14 @@ function modal(title,fields,ok,wide){const m=document.createElement('div');m.cla
 /* ---------- cloud database (Supabase) – the same database as the Work Portal ---------- */
 // To connect every device automatically, paste your Supabase Project URL and publishable (anon) key here.
 const CLOUD={url:'https://drrjbwqfmntuigbnnfij.supabase.co',key:'sb_publishable_CSJwiYilPoV-DmcFxpL2aA_aWMOawqH'};
-let CL=null,LAST=null,SYNC=Promise.resolve(),PEND=0,RT=null,CE='',BOOT=0;
+let NOMS=0,CL=null,LAST=null,SYNC=Promise.resolve(),PEND=0,RT=null,CE='',BOOT=0;
 const cloudCfg=()=>{if(CLOUD.url&&CLOUD.key)return{url:CLOUD.url.trim().replace(/\/+$/,''),key:CLOUD.key.trim(),fixed:1};try{const x=JSON.parse(localStorage.getItem('ced_cloud')||'null');if(x&&x.url&&x.key)return x}catch(e){}return null};
 const hs=t=>{let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))|0;return (h>>>0).toString(36)};
 // users are read from the Work Portal (never written here); startup_details is optional – if the table does not exist, details stay on this device
 const TBL={
  users:{ro:1,k:r=>r.id,rows:o=>o.users},
  startups:{k:r=>r.id,f:'id',rows:o=>o.su.map((x,i)=>({id:x.id,no:String(x.no??''),f:x.f||'',co:x.co||'',ar:x.ar||'',fu:x.fu||[],mk:x.mk||'',tracked_by:x.to||[],sort:i}))},
- followups:{k:r=>r.id,f:'id',rows:o=>o.iv.map(y=>({id:y.id,sid:y.sid,m:y.m,d:y.d,u:y.u||'',nil:!!y.nil,t:y.t||'',ts:+y.ts||0}))},
+ followups:{k:r=>r.id,f:'id',rows:o=>o.iv.map(y=>({id:y.id,sid:y.sid,m:y.m,d:y.d,u:y.u||'',nil:!!y.nil,t:y.t||'',ts:+y.ts||0,...(NOMS?{}:{milestone:y.ms||''})}))},
  startup_details:{det:1,k:r=>r.id,f:'id',rows:o=>Object.entries(o.det||{}).filter(([id])=>o.su.some(s=>s.id==id)).map(([id,d])=>({id,d,ts:+d.ts||0}))},
  // fallback when the startup_details table does not exist: one row per startup in the existing settings table
  settings:{det:2,k:r=>r.k,f:'k',rows:o=>Object.entries(o.det||{}).filter(([id])=>o.su.some(s=>s.id==id)).map(([id,d])=>({k:'sd:'+id,v:JSON.stringify(d)}))}};
@@ -374,17 +374,18 @@ async function push(){if(!CL||!LAST)return;const now=snap(S);
  const errs=[];for(const t of ACT()){try{const a=LAST[t]||{},b=now[t],up=[],del=[];for(const k in b)if(a[k]!==b[k].h)up.push(b[k].x);for(const k in a)if(!(k in b))del.push(k);
   for(let i=0;i<up.length;i+=500)await api('POST',t,up.slice(i,i+500),'resolution=merge-duplicates,return=minimal');
   for(let i=0;i<del.length;i+=100)await api('DELETE',`${t}?${TBL[t].f}=in.(${encodeURIComponent(del.slice(i,i+100).map(qv).join(','))})`);
-  const h={};for(const k in b)h[k]=b[k].h;LAST[t]=h;saveLast()}catch(e){if(TBL[t].det){DETERR=e.message;NODET=2}else errs.push(t+' – '+e.message)}}if(errs.length)throw new Error(errs.join(' | '))}
+  const h={};for(const k in b)h[k]=b[k].h;LAST[t]=h;saveLast()}catch(e){if(t=='followups'&&!NOMS&&/milestone/i.test(e.message||'')){NOMS=1;return push()}if(TBL[t].det){DETERR=e.message;NODET=2}else errs.push(t+' – '+e.message)}}if(errs.length)throw new Error(errs.join(' | '))}
 function fromRows(T){const so=(a,f)=>a.slice().sort((x,y)=>(x[f]??0)-(y[f]??0));
  return{users:T.users.length?so(T.users,'sort').map(r=>{const u={id:r.id,name:r.name,pw:r.pw,role:r.role,sh:r.sh||''};if(r.ivo)u.ivo=1;if(r.ph)u.ph=r.ph;return u}):S.users,
   su:so(T.startups,'sort').map(r=>({id:r.id,no:r.no||'',f:r.f||'',co:r.co||'',ar:r.ar||'',fu:r.fu||[],mk:r.mk||'',to:r.tracked_by||[]})),
-  iv:T.followups.map(r=>({id:r.id,sid:r.sid,m:r.m,d:String(r.d).slice(0,10),u:r.u,nil:r.nil?1:0,t:r.t||'',ts:+r.ts||0})),
+  iv:T.followups.map(r=>({id:r.id,sid:r.sid,m:r.m,d:String(r.d).slice(0,10),u:r.u,nil:r.nil?1:0,t:r.t||'',ts:+r.ts||0,ms:r.milestone||''})),
   det:T.det?Object.fromEntries(T.det):S.det}}
 async function pull(){const T={};for(const t of ['users','startups','followups'])T[t]=await getAll(t);
  try{T.det=(await getAll('startup_details')).map(r=>[r.id,r.d||{}]);NODET=0}catch(e){
   try{T.det=(await getAll('settings')).filter(r=>String(r.k).startsWith('sd:')).map(r=>{let v=r.v;if(typeof v=='string'){try{v=JSON.parse(v)}catch(x){v={}}}return[String(r.k).slice(3),v||{}]});NODET=1}catch(e2){T.det=null;NODET=2}}
  // the cloud has no startups yet: upload what is on this device instead of wiping it
  if(!T.startups.length&&S.su.length){LAST={};for(const t of ACT())LAST[t]={};saveLast();await push();return 'seeded'}
+ if(PEND)return 'busy';
  const s0=fromRows(T);LAST=hashes(snap(s0));saveLast();S=mig(s0);localSave();queue();return 'loaded'}
 function queue(){if(!CL||!LAST)return;PEND++;cst();SYNC=SYNC.then(push).then(()=>{CE=''},e=>{CE=cloudErr(e.message||'error');clearTimeout(RT);RT=setTimeout(queue,20000)}).finally(()=>{PEND--;cst()})}
 function cst(){let bn=$('#cbn');if(!bn){bn=document.createElement('div');bn.id='cbn';$('#warn').before(bn)}bn.hidden=!(CL&&CE&&!PEND&&!BOOT);bn.textContent='Cloud not connected – '+(CE||'');const e=$('#cs');if(!e)return;if(!CL){e.className='cs';e.innerHTML='';return}const k=(PEND||BOOT)?'sync':CE?'err':'ok';e.className='cs '+k;e.title=CE||'';e.dataset.a=CE?'cerr':'';e.style.cursor=CE?'pointer':'';e.innerHTML=`<i></i><span>${BOOT?'Connecting…':k=='sync'?'Saving…':k=='err'?'Cloud not connected – retrying':'Saved to cloud'}</span>`}
@@ -434,7 +435,7 @@ function overview(list,m,title,sub){const c=stats(list,m),done=c.nil+c.upd,fl=fi
  <div class="sg">${fl.map(s=>ovCard(s,m)).join('')||'<p class=mu>No startups in this list.</p>'}</div></div>`}
 
 /* ---------- detailed view of one startup ---------- */
-function fitem(y,i){const adm=isAd();return `<li><div class="fh"><div class="fhl"><b>${ord(i+1)} follow-up</b><span class="mu">${fd(y.d)}</span>${y.nil?'<i class="bd y">Nil progress</i>':''}</div><div class="fha">${adm?`<button class="s ib" data-a="ived" data-id="${y.id}" title="Edit">${ic('edit',14)}</button><button class="s ib" data-a="ivdel" data-id="${y.id}" title="Delete">${ic('x',14)}</button>`:''}</div></div>${y.t?`<div class="ftx">${lk(y.t)}</div>`:''}<div class="fby">by ${esc(U(y.u)?.name||'')}</div></li>`}
+function fitem(y,i){const adm=isAd();return `<li><div class="fh"><div class="fhl"><b>${ord(i+1)} follow-up</b><span class="mu">${fd(y.d)}</span>${y.nil?'<i class="bd y">Nil progress</i>':''}${y.ms?`<i class="bd o">${esc(y.ms)}</i>`:''}</div><div class="fha">${adm?`<button class="s ib" data-a="ived" data-id="${y.id}" title="Edit">${ic('edit',14)}</button><button class="s ib" data-a="ivdel" data-id="${y.id}" title="Delete">${ic('x',14)}</button>`:''}</div></div>${y.t?`<div class="ftx">${lk(y.t)}</div>`:''}<div class="fby">by ${esc(U(y.u)?.name||'')}</div></li>`}
 const kv=(l,v,h)=>`<div class="kv"><dt>${l}</dt><dd>${h||(v?esc(v):'<span class="mu">Not recorded</span>')}</dd></div>`;
 function detail(s){const m=mm(),d=D(s.id),k=ist(s.id,m),all=IV(s.id),ms=[...new Set(all.map(y=>y.m).concat([m]))].sort().reverse(),six=[];for(let x=START,e=cur()>m?cur():m;x<=e&&six.length<12;x=shiftM(x,1))six.push(x);
  const tel=d.ph?`<a href="tel:${esc(String(d.ph).replace(/[^\d+]/g,''))}">${esc(d.ph)}</a>`:'';
@@ -480,6 +481,7 @@ data(){return PH('Data & Import')+tipA('data')+`<div class="card"><h2>Milestone 
  <div class="card"><h2>Cloud database</h2><p class="mu sm">${CL?`Connected to <b>${esc(CL.url)}</b> – the same database as the Work Portal. Status: <b>${BOOT?'connecting…':PEND?'saving…':CE?'not connected':'all changes saved to the cloud'}</b>.`:'Not connected. Data is saved only in this browser.'}</p>
  ${CL&&CE?`<div class="tip" style="margin-top:12px;background:#fbe4e1;border-color:#f1c4bf;color:#a3362b">${ic('info')}<span>${esc(CE)}</span></div>`:''}
  ${CL&&NODET==1&&!CE?`<p class="mu sm" style="margin-top:10px">Milestone details are saved in the cloud settings table (the optional <code>startup_details</code> table was not found – that is fine).</p>`:''}
+ ${CL?`<div class="tip" style="margin-top:12px">${ic('info')}<span>To store each month's milestone stage in the cloud, run once in Supabase → SQL editor: <pre class="sql">alter table followups add column if not exists milestone text default '';</pre>Until then everything else works as usual; the per-month stage is simply not saved in the cloud.</span></div>`:''}
  ${CL&&NODET==2?`<div class="tip" style="margin-top:12px;background:#fdf7e6;border-color:#f1e2b5;color:#6e5a06">${ic('info')}<span>The milestone details are saved <b>only on this device</b> because the cloud could not store them${DETERR?' ('+esc(DETERR.slice(0,160))+')':''}. To share them across devices, run this once in Supabase → SQL editor:<pre class="sql">create table startup_details (id text primary key, d jsonb not null default '{}', ts bigint default 0);
 alter table startup_details enable row level security;
 create policy "public access" on startup_details for all using (true) with check (true);</pre></span></div>`:''}
@@ -505,9 +507,9 @@ wapick({id}){const s=SU(id),n=waNum(s);if(!s||!n)return;const me=U(ME)?.name||'C
  o.querySelectorAll('.wpk button').forEach(b=>b.onclick=()=>{window.open('https://wa.me/'+n+'?text='+encodeURIComponent(msgs[+b.dataset.i][1]),'_blank','noopener');o.remove()})},
 hmu({id}){const s=SU(id),m=mm(),n=IV(id,m).length+1,d0=D(id);modal(`${esc(s.co)} – ${mn(m)} milestone`,[{k:'stg',l:'Current stage',t:'select',o:[['','Not set']].concat(STG.map(x=>[x,x]),[['Other','Other (type it below)']]),v:d0.stg||''},{k:'sto',l:'If Other – type the stage',v:d0.sto||''},{k:'t',l:'Milestone / progress this month (work done, issues, next step)',t:'area',a:'required',ph:'Example: Prototype completed and tested with 5 customers. Next step: patent filing.'}],d=>{const t=d.t.trim();if(!t)return bad('Please enter the update');
  if(d.stg=='Other'&&!String(d.sto||'').trim())return bad('Please type the stage');
- S.iv.push({id:uid(),sid:id,m,d:today(),u:ME,nil:0,t,ts:Date.now()});const dt=S.det[id]=S.det[id]||{};if(d.stg){dt.stg=d.stg;if(d.stg=='Other')dt.sto=d.sto.trim();else delete dt.sto}dt.ts=Date.now();sv();toast(`${mn(m)} milestone saved as ${ord(n)} follow-up`);R()})},
+ const dt=S.det[id]=S.det[id]||{};if(d.stg){dt.stg=d.stg;if(d.stg=='Other')dt.sto=d.sto.trim();else delete dt.sto}dt.ts=Date.now();S.iv.push({id:uid(),sid:id,m,d:today(),u:ME,nil:0,t,ms:stageText(s),ts:Date.now()});sv();toast(`${mn(m)} milestone saved as ${ord(n)} follow-up`);R()})},
 ivnil({id}){const m=mm(),x=IV(id,m),l=x[x.length-1];if(l&&l.nil&&!l.t&&l.d==today())return toast('Nil progress is already recorded today',1);S.iv.push({id:uid(),sid:id,m,d:today(),u:ME,nil:1,t:'',ts:Date.now()});sv();toast(`Nil progress saved as ${ord(x.length+1)} follow-up`);R()},
-ivup({id}){const s=SU(id),m=mm(),n=IV(id,m).length+1,d0=D(id);modal(`${esc(s.co)} – ${ord(n)} follow-up, ${mn(m)}`,[{k:'t',l:'Progress reported by the startup (milestone, work done, issues, next step)',t:'area',a:'required',ph:'Example: Prototype completed and tested with 5 customers. Next step: patent filing.'},{k:'ps',l:'Current status of product (optional – shown on the detailed view)',v:d0.ps||''}],d=>{const t=d.t.trim();if(!t)return bad('Please enter the update');S.iv.push({id:uid(),sid:id,m,d:today(),u:ME,nil:0,t,ts:Date.now()});
+ivup({id}){const s=SU(id),m=mm(),n=IV(id,m).length+1,d0=D(id);modal(`${esc(s.co)} – ${ord(n)} follow-up, ${mn(m)}`,[{k:'t',l:'Progress reported by the startup (milestone, work done, issues, next step)',t:'area',a:'required',ph:'Example: Prototype completed and tested with 5 customers. Next step: patent filing.'},{k:'ps',l:'Current status of product (optional – shown on the detailed view)',v:d0.ps||''}],d=>{const t=d.t.trim();if(!t)return bad('Please enter the update');S.iv.push({id:uid(),sid:id,m,d:today(),u:ME,nil:0,t,ms:stageText(s),ts:Date.now()});
  const dt=S.det[id]=S.det[id]||{};if(d.ps.trim()!==(d0.ps||''))dt.ps=d.ps.trim();dt.ts=Date.now();sv();toast(`Update saved as ${ord(n)} follow-up`);R()})},
 ived({id}){const y=S.iv.find(x=>x.id==id);if(!y||(!isAd()&&y.u!=ME))return;modal('Edit follow-up',[{k:'d',l:'Date',t:'date',v:y.d,a:'required'},{k:'nil',l:'Type',t:'select',o:[['1','Nil progress'],['0','Update']],v:y.nil?'1':'0'},{k:'t',l:'Update text',t:'area',v:y.t}],d=>{if(d.nil!='1'&&!d.t.trim())return bad('Please enter the update text');y.d=d.d;y.m=d.d.slice(0,7);y.nil=d.nil=='1'?1:0;y.t=d.t.trim();sv();R()})},
 ivdel({id}){const y=S.iv.find(x=>x.id==id);if(!y||(!isAd()&&y.u!=ME))return;if(!confirm('Delete this follow-up?'))return;S.iv=S.iv.filter(x=>x.id!=id);sv();R()},
@@ -518,8 +520,8 @@ sud({id}){const s=SU(id);if(!confirm(`Delete startup "${s.co}" and all its follo
 sutpl(){csv('startup_list_template.csv',[['S.No','Name','Company / Product Name','Thrust Area','Funding Scheme','Amount','Allotted To'],[1,'Founder name','Startup name','SAAS','IVP A',300000,'Praveen'],[2,'Second founder','Second startup','IOT','IVP A',300000,'Gurusharan / Arun Kumar']])},
 sucsv(){csv('startup_list_'+today()+'.csv',[['S.No','Name','Company / Product Name','Thrust Area','Funding Scheme','Amount','Allotted To']].concat(S.su.flatMap(s=>(s.fu.length?s.fu:[{s:'',a:''}]).map(f=>[s.no,s.f,s.co,s.ar,f.s,f.a,tnames(s).join(' / ')]))))},
 ivpdf(b){ivPdf(b.u=='all'?wk().map(u=>u.id).filter(id=>mySU(id).length):[b.u],mm())},
-ivcsv(){const m=mm(),rows=[['Month','S.No','Startup','Founder','Funding','Tracked by','Status','Follow-up','Date','Nil?','Update','Entered by']],sx={pen:'Pending',nil:'Nil progress',upd:'Updated'};
- S.su.forEach(s=>{const x=IV(s.id,m),base=[mn(m),s.no,s.co,s.f,s.fu.map(f=>f.s).join(', '),tnames(s).join(', '),sx[ist(s.id,m)]];if(!x.length)rows.push(base.concat(['','','','','']));x.forEach((y,i)=>rows.push(base.concat([ord(i+1),fd(y.d),y.nil?'Yes':'',y.t,U(y.u)?.name||''])))});csv(`CED_startup_followup_${m}.csv`,rows)},
+ivcsv(){const m=mm(),rows=[['Month','S.No','Startup','Founder','Funding','Tracked by','Status','Follow-up','Date','Nil?','Stage at update','Update','Entered by']],sx={pen:'Pending',nil:'Nil progress',upd:'Updated'};
+ S.su.forEach(s=>{const x=IV(s.id,m),base=[mn(m),s.no,s.co,s.f,s.fu.map(f=>f.s).join(', '),tnames(s).join(', '),sx[ist(s.id,m)]];if(!x.length)rows.push(base.concat(['','','','','','']));x.forEach((y,i)=>rows.push(base.concat([ord(i+1),fd(y.d),y.nil?'Yes':'',y.ms||'',y.t,U(y.u)?.name||''])))});csv(`CED_startup_followup_${m}.csv`,rows)},
 detcsv(){csv(`CED_startup_milestones_${today()}.csv`,[['S.No','Founder','Company / Product','Tracked by','Funding schemes','Total funding','Stage'].concat(DF.map(x=>x[1]),['Follow-ups','Latest update'])].concat(S.su.map(s=>{const d=D(s.id),l=lastUp(s.id);return [s.no,s.f,s.co,tnames(s).join(' / '),s.fu.map(f=>f.s+(f.a?' ('+f.a+')':'')).join(' | '),ftot(s),stageText(s)].concat(DF.map(([k])=>d[k]||''),[IV(s.id).length,l?fd(l.d)+': '+l.t:''])})))},
 exp(){dl('ced_startups_backup_'+today()+'.json',new Blob([JSON.stringify({su:S.su,iv:S.iv,det:S.det})],{type:'application/json'}))},
 cerr(){toast(CE,1)},
@@ -578,7 +580,7 @@ function ivPdf(ids,m){const doc=pdfBase();if(!doc)return;if(!ids.length)return t
   doc.autoTable({startY:y+12,margin:M,head:[['Worker','Startups','Updated','Nil progress','Pending','Done']],body:rows,headStyles:HD,styles:{...STY,fontSize:10},alternateRowStyles:ALT,columnStyles:{1:{halign:'right'},2:{halign:'right'},3:{halign:'right'},4:{halign:'right'},5:{halign:'right'}}});
   const na=S.su.filter(s=>!s.to.length);if(na.length){doc.setFont('helvetica','normal').setFontSize(9).text('Not allotted to anyone: '+na.map(s=>safe(s.co)).join(', '),30,doc.lastAutoTable.finalY+20,{maxWidth:doc.internal.pageSize.getWidth()-60})}}
  ids.forEach(id=>{const my=mySU(id);np();const y=phead(doc,'Startup Milestone Tracking');doc.setFont('helvetica','bold').setFontSize(14).text(U(id).name+' - '+mn(m),30,y);
-  doc.autoTable({startY:y+12,margin:M,head:[['No.','Startup / Founder','Stage','Status','Follow-ups this month']],body:my.map(s=>[s.no,safe(s.co)+'\n'+safe(s.f),safe(stageText(s)||'-'),sx[ist(s.id,m)],IV(s.id,m).map((v,i)=>`${ord(i+1)} (${fd(v.d)}): ${v.nil?'Nil progress':''}${v.t?(v.nil?' - ':'')+safe(v.t):''}`).join('\n')||'-']),headStyles:HD,styles:STY,alternateRowStyles:ALT,columnStyles:{0:{cellWidth:34},1:{cellWidth:130},2:{cellWidth:90},3:{cellWidth:62}},
+  doc.autoTable({startY:y+12,margin:M,head:[['No.','Startup / Founder','Stage','Status','Follow-ups this month']],body:my.map(s=>[s.no,safe(s.co)+'\n'+safe(s.f),safe(stageText(s)||'-'),sx[ist(s.id,m)],IV(s.id,m).map((v,i)=>`${ord(i+1)} (${fd(v.d)}): ${v.ms?'['+safe(v.ms)+'] ':''}${v.nil?'Nil progress':''}${v.t?(v.nil?' - ':'')+safe(v.t):''}`).join('\n')||'-']),headStyles:HD,styles:STY,alternateRowStyles:ALT,columnStyles:{0:{cellWidth:34},1:{cellWidth:130},2:{cellWidth:90},3:{cellWidth:62}},
    didParseCell:h=>{if(h.section=='body'&&h.column.index==3){const v=h.cell.raw;h.cell.styles.fillColor=v=='Updated'?[225,239,231]:v=='Nil progress'?[253,243,196]:[251,228,225]}}});
   sign(doc,'Tracked by (signature)')});
  pfoot(doc);doc.save(`CED_Startup_Tracking_${ids.length>1?'All':U(ids[0]).name.replace(/\W+/g,'_')}_${m}.pdf`)}
